@@ -1,6 +1,52 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><script>
+/* JARVIS shared brain: the app calls a proxy that holds the keys, so nobody pastes one.
+   A real key pasted in the gear menu still goes straight to Google, as before. */
+(function(){
+  var PROXY="https://jarvis-proxy-nine.vercel.app/api/gemini";
+  var HOST="https://generativelanguage.googleapis.com";
+  var PLACEHOLDER="jarvis-proxy";
+  function looksReal(k){ return typeof k==="string" && k.indexOf("AIza")===0; }
+  try{
+    var ls=window.localStorage;
+    if(!ls.getItem("jarvis_gkey")) ls.setItem("jarvis_gkey",PLACEHOLDER);
+    if(!ls.getItem("jarvis_prov")) ls.setItem("jarvis_prov","gemini");
+  }catch(e){}
+  var of=window.fetch;
+  if(!of) return;
+  window.fetch=function(input,init){
+    try{
+      var url = (typeof input==="string") ? input : ((input && input.url) || "");
+      if(url.indexOf(HOST)===0){
+        var saved=null; try{ saved=window.localStorage.getItem("jarvis_gkey"); }catch(e){}
+        var key=saved;
+        if(init && init.headers){
+          var h=init.headers;
+          if(typeof h.get==="function"){ var hk=h.get("x-goog-api-key"); if(hk) key=hk; }
+          else { key=h["x-goog-api-key"]||h["X-Goog-Api-Key"]||key; }
+        }
+        if(!looksReal(key)){
+          var rest=url.slice(HOST.length);
+          var qi=rest.indexOf("?");
+          var p=qi>=0?rest.slice(0,qi):rest;
+          var q=qi>=0?rest.slice(qi+1):"";
+          var nu=PROXY+"?p="+encodeURIComponent(p)+(q?("&"+q):"");
+          var ni=init?Object.assign({},init):{};
+          if(ni.headers){
+            var nh=new Headers();
+            try{ new Headers(ni.headers).forEach(function(v,k){ if(String(k).toLowerCase()!=="x-goog-api-key") nh.set(k,v); }); }catch(e){}
+            ni.headers=nh;
+          }
+          return of.call(this,nu,ni);
+        }
+      }
+    }catch(e){}
+    return of.apply(this,arguments);
+  };
+})();
+</script>
+<script>
 /* iPadOS: AudioContext and speechSynthesis stay muted until a tap. Unlock them on the first touch. */
 (function(){var ctxs=[],ok=false,AC=window.AudioContext||window.webkitAudioContext;
 if(AC){var W=function(){var c=new (Function.prototype.bind.apply(AC,[null].concat([].slice.call(arguments))))();ctxs.push(c);if(ok)try{c.resume()}catch(e){}return c};W.prototype=AC.prototype;try{window.AudioContext=W;window.webkitAudioContext=W}catch(e){}}
